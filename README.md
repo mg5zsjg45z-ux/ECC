@@ -1135,6 +1135,8 @@ python3 ./ecc_dashboard.py
 - Font customization (family and size)
 - Project logo in header and taskbar
 - Search and filter across all components
+
+To watch Claude Code subagents work, run `npm run dashboard:web` and open `http://localhost:3456/live`. It shows one card per subagent from the last 24 hours, read from the transcripts on the same computer.
 </details>
 
 ## Key Concepts
