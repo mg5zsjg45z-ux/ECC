@@ -1364,6 +1364,30 @@ if (process.platform !== 'win32') {
   });
 }
 
+asyncTest('live agents page and feed are served, linked and fail closed', async () => {
+  const agents = [{ id: 'a1', state: 'working' }];
+  await withDashboardServer(async port => {
+    const home = await requestDashboard(port);
+    assert.ok(home.body.includes('href="/live"'));
+    const page = await requestDashboard(port, { path: '/live' });
+    assert.strictEqual(page.statusCode, 200);
+    new vm.Script(/<script>([\s\S]*?)<\/script>/.exec(page.body)[1]);
+    const feed = await requestDashboard(port, { path: '/api/agents' });
+    assert.strictEqual(feed.statusCode, 200);
+    assert.deepStrictEqual(JSON.parse(feed.body).agents, agents);
+    const foreign = await requestDashboard(port, { path: '/api/agents', headers: { Host: 'evil.example' } });
+    assert.strictEqual(foreign.statusCode, 421);
+  }, { loadLiveAgents: () => agents });
+
+  const reported = [];
+  await withDashboardServer(async port => {
+    const feed = await requestDashboard(port, { path: '/api/agents' });
+    assert.strictEqual(feed.statusCode, 500);
+    assert.ok(!feed.body.includes('private detail'));
+  }, { loadLiveAgents: () => { throw new Error('private detail'); }, reportError: message => reported.push(message) });
+  assert.strictEqual(reported.length, 1);
+});
+
 // ===================== Results =====================
 
 async function runAsyncTests() {

@@ -4,7 +4,7 @@
  * With multi-language, routing, search suggestions, recently viewed, fine UI
  *
  * Usage: node scripts/dashboard-web.js [port]
- * Open http://localhost:3456
+ * Open http://localhost:3456, or http://localhost:3456/live to watch agents work
  *
  * The server only binds to loopback and has no authentication, by design --
  * it is meant to be viewed on the same machine it runs on. To check it from
@@ -32,6 +32,7 @@ const { normalizeAgentTools } = require('./lib/agent-tools');
 const { readHooksConfig } = require('./lib/hooks-config');
 const { getClaudeDir } = require('./lib/utils');
 const { openBrowser } = require('./lib/platform-launch');
+const { loadAgentActivity } = require('./lib/agent-activity');
 
 const DEFAULT_HOST = '127.0.0.1';
 
@@ -55,6 +56,7 @@ function parsePort(v) {
 const PORT = parsePort(process.argv[2] || process.env.ECC_DASHBOARD_PORT || '3456');
 const HOST = resolveDashboardHost();
 const ROOT = path.resolve(__dirname, '..');
+const LIVE_PAGE = path.join(__dirname, 'lib', 'agent-live-page.html');
 
 function parseFrontmatter(c) {
     const m = c.match(/^---\n([\s\S]*?)\n---/);
@@ -457,6 +459,7 @@ function renderHTML(data) {
   <button class="nav-it" data-tab="mcps" onclick="showTab('mcps',this)"><span id="nav-mcps"> MCPs</span> <span class="ct" id="nav-ct-mcps"></span></button>
   <button class="nav-it" data-tab="hooks" onclick="showTab('hooks',this)"><span id="nav-hooks"> Hooks</span> <span class="ct" id="nav-ct-hooks"></span></button>
   <button class="nav-it" data-tab="activity" onclick="showTab('activity',this)"><span id="nav-activity"> Activity</span> <span class="ct" id="nav-ct-activity">live</span></button>
+  <a class="nav-it" href="/live" style="text-decoration:none">Live agents</a>
 </div>
 
 <div class="out" id="app"></div>
@@ -998,6 +1001,7 @@ function createDashboardServer({
   host = HOST,
   loadData = loadDashboardData,
   render = renderHTML,
+  loadLiveAgents = loadAgentActivity,
   reportError = defaultReportError,
 } = {}) {
   const resolvedHost = resolveDashboardHost({ ECC_DASHBOARD_HOST: host });
@@ -1031,6 +1035,28 @@ function createDashboardServer({
         return sendJson(res, 500, { error: 'Internal server error' });
       }
       return sendJson(res, 200, { entries });
+    }
+
+    if (url.pathname === '/api/agents') {
+      let agents;
+      try {
+        agents = loadLiveAgents();
+      } catch (error) {
+        reportDashboardFailure(reportError, '[ECC] Failed to load agent activity:', error);
+        return sendJson(res, 500, { error: 'Internal server error' });
+      }
+      return sendJson(res, 200, { agents, now: Date.now() });
+    }
+
+    if (url.pathname === '/live') {
+      let page;
+      try {
+        page = fs.readFileSync(LIVE_PAGE, 'utf8');
+      } catch (error) {
+        reportDashboardFailure(reportError, '[ECC] Failed to load live agents page:', error);
+        return sendHtml(res, 500, '<!DOCTYPE html><p>Live agents unavailable.</p>');
+      }
+      return sendHtml(res, 200, page);
     }
 
     if (url.pathname === '/api/data') {

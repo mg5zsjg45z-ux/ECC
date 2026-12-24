@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ECC live agents</title>
+<style>
+  :root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#080a0e);--card:light-dark(#fff,#12151d);--line:light-dark(#d5d9e0,#232838);--text:light-dark(#181b23,#e6e9f0);--soft:light-dark(#585e6e,#959bb0);--work:light-dark(#2f55d4,#7d9bff);--done:light-dark(#137a3b,#4acb8a);--quiet:light-dark(#8a5a00,#eca85a)}
+  *{box-sizing:border-box;min-width:0}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+  header,main{max-width:1240px;margin:auto;padding:20px}
+  header{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline}
+  h1{font-size:26px;margin:0}
+  header a{color:var(--work);margin-left:auto}
+  h2{font-size:15px;color:var(--soft);font-weight:600;margin:24px 0 10px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;--c:var(--work)}
+  .card[data-state=done]{--c:var(--done)}
+  .card[data-state=quiet]{--c:var(--quiet)}
+  .card[data-state=working]{border-color:var(--c)}
+  .top{display:flex;gap:14px;align-items:center}
+  .bot{width:64px;height:64px;flex:none;color:hsl(var(--hue) 60% 55%)}
+  .card[data-state=quiet] .bot{opacity:.5}
+  .name{font-weight:700;overflow-wrap:anywhere}
+  .state{color:var(--c);font-weight:600;font-size:14px}
+  .task{margin:12px 0 8px;overflow-wrap:anywhere}
+  ol{list-style:none;margin:0;padding:0;font-size:13px;color:var(--soft)}
+  li{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 0}
+  .card[data-state=working] li:first-child{color:var(--text);font-weight:600}
+  .foot{margin-top:10px;font-size:13px;color:var(--soft)}
+  .note{padding:48px 0;text-align:center;color:var(--soft)}
+  .arm,.eyes,.head{transform-box:fill-box;transform-origin:center}
+  .eyes-shut,.check{display:none}
+  .card:not([data-state=working]) .keys{display:none}
+  .card[data-state=done] .check{display:block}
+  .card[data-state=quiet] .eyes{display:none}
+  .card[data-state=quiet] .eyes-shut{display:block}
+  @media(prefers-reduced-motion:no-preference){
+    .card[data-state=working] .arm{animation:tap .35s infinite alternate}
+    .card[data-state=working] .arm.b{animation-delay:.18s}
+    .card[data-state=working] .head{animation:nod 1.6s ease-in-out infinite alternate}
+    .card[data-state=working] .eyes{animation:blink 3.5s infinite}
+  }
+  @keyframes tap{to{transform:translateY(-4px)}}
+  @keyframes nod{to{transform:translateY(1.5px)}}
+  @keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+</style>
+</head>
+<body>
+<header><h1 id="title"></h1><span id="count" role="status"></span><a href="/" id="back"></a></header>
+<main id="main"></main>
+<template id="card">
+  <article class="card">
+    <div class="top">
+      <svg class="bot" viewBox="0 0 64 64" aria-hidden="true">
+        <g class="head">
+          <path d="M32 4v7" stroke="currentColor" stroke-width="3"/><circle cx="32" cy="4" r="3" fill="currentColor"/>
+          <rect x="14" y="10" width="36" height="25" rx="8" fill="currentColor"/>
+          <g class="eyes" fill="#fff"><circle cx="25" cy="22" r="4"/><circle cx="39" cy="22" r="4"/></g>
+          <path class="eyes-shut" d="M21 23h8M35 23h8" stroke="#fff" stroke-width="2.5"/>
+        </g>
+        <rect x="20" y="38" width="24" height="17" rx="5" fill="currentColor" opacity=".75"/>
+        <rect class="arm" x="10" y="42" width="7" height="12" rx="3.5" fill="currentColor"/>
+        <rect class="arm b" x="47" y="42" width="7" height="12" rx="3.5" fill="currentColor"/>
+        <rect class="keys" x="6" y="57" width="52" height="5" rx="2" fill="currentColor" opacity=".45"/>
+        <path class="check" d="m26 46 4 4 8-8" fill="none" stroke="#fff" stroke-width="3"/>
+      </svg>
+      <div><div class="name"></div><div class="state"></div></div>
+    </div>
+    <div class="task"></div><ol></ol><div class="foot"></div>
+  </article>
+</template>
+<script>
+{
+  const TEXT = {
+    en: { title: 'Live agents', back: 'ECC catalog', working: 'Working', thinking: 'Thinking', done: 'Finished', quiet: 'No recent activity', count: (w, n) => `${w} working, ${n} in the last 24 hours`, ago: t => `Last action ${t} ago`, took: t => `Took ${t}`, empty: 'No agents in the last 24 hours. Ask Claude Code on this computer to use agents and they will appear here.', error: 'Could not read agent activity. Is the dashboard server still running?', project: 'Project' },
+    pt: { title: 'Agentes ao vivo', back: 'Catálogo do ECC', working: 'Trabalhando', thinking: 'Pensando', done: 'Terminou', quiet: 'Sem atividade recente', count: (w, n) => `${w} trabalhando, ${n} nas últimas 24 horas`, ago: t => `Última ação há ${t}`, took: t => `Levou ${t}`, empty: 'Nenhum agente nas últimas 24 horas. Peça ao Claude Code neste computador para usar agentes e eles aparecerão aqui.', error: 'Não foi possível ler a atividade dos agentes. O servidor do painel ainda está rodando?', project: 'Projeto' },
+  };
+  const lang = (navigator.language || 'en').toLowerCase().startsWith('pt') ? 'pt' : 'en';
+  const text = TEXT[lang];
+  const main = document.getElementById('main');
+  const count = document.getElementById('count');
+  const cards = new Map();
+  const groups = new Map();
+  let loaded = false;
+
+  document.documentElement.lang = lang;
+  document.title = text.title;
+  document.getElementById('title').textContent = text.title;
+  document.getElementById('back').textContent = text.back;
+
+  const set = (el, value) => { if (el.textContent !== value) el.textContent = value; };
+  const span = ms => {
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 60) return `${s}s`;
+    return s < 3600 ? `${Math.floor(s / 60)}min ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}min`;
+  };
+  const hue = name => [...name].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 360, 7);
+
+  function groupFor(agent) {
+    let group = groups.get(agent.sessionId);
+    if (!group) {
+      group = document.createElement('section');
+      group.append(document.createElement('h2'), document.createElement('div'));
+      group.lastChild.className = 'grid';
+      groups.set(agent.sessionId, group);
+      // Sessions that start while the page is open go on top.
+      if (loaded) main.prepend(group); else main.append(group);
+    }
+    set(group.firstChild, `${text.project}: ${agent.project || agent.sessionId.slice(0, 8)}`);
+    return group.lastChild;
+  }
+
+  function draw(agent, now) {
+    const key = `${agent.sessionId}/${agent.id}`;
+    let card = cards.get(key);
+    if (!card) {
+      card = document.getElementById('card').content.firstElementChild.cloneNode(true);
+      card.style.setProperty('--hue', hue(agent.type));
+      cards.set(key, card);
+      groupFor(agent).append(card);
+    }
+    card.dataset.state = agent.state;
+    const thinking = agent.state === 'working' && !agent.toolRunning;
+    set(card.querySelector('.name'), agent.type);
+    set(card.querySelector('.state'), thinking ? text.thinking : text[agent.state]);
+    set(card.querySelector('.task'), agent.task);
+    const list = card.querySelector('ol');
+    const lines = agent.steps.map(step => step.hint ? `${step.tool}: ${step.hint}` : step.tool);
+    if (list.dataset.lines !== lines.join('\n')) {
+      list.dataset.lines = lines.join('\n');
+      list.replaceChildren(...lines.map(line => Object.assign(document.createElement('li'), { textContent: line, title: line })));
+    }
+    const took = agent.state === 'done' && agent.startedAt ? text.took(span(agent.lastActivityAt - agent.startedAt)) : '';
+    set(card.querySelector('.foot'), [agent.model, took || text.ago(span(now - agent.lastActivityAt))].filter(Boolean).join(' · '));
+  }
+
+  function note(message) {
+    cards.clear();
+    groups.clear();
+    main.replaceChildren(Object.assign(document.createElement('p'), { className: 'note', textContent: message }));
+  }
+
+  async function refresh() {
+    try {
+      const response = await fetch('/api/agents');
+      if (!response.ok) throw new Error('Agent activity request failed');
+      const { agents, now } = await response.json();
+      set(count, agents.length ? text.count(agents.filter(a => a.state === 'working').length, agents.length) : '');
+      if (!agents.length) {
+        note(text.empty);
+      } else {
+        main.querySelector('.note')?.remove();
+        const live = new Set(agents.map(a => `${a.sessionId}/${a.id}`));
+        for (const [key, card] of cards) if (!live.has(key)) { card.remove(); cards.delete(key); }
+        for (const agent of agents) draw(agent, now);
+        for (const [id, group] of groups) if (!group.querySelector('.card')) { group.remove(); groups.delete(id); }
+      }
+      loaded = true;
+    } catch {
+      set(count, '');
+      note(text.error);
+    }
+    setTimeout(refresh, 2000);
+  }
+  refresh();
+}
+</script>
+</body>
+</html>

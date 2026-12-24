@@ -79,7 +79,7 @@ exit 2
   - openSUSE Leap 15.6: `sudo zypper install python311-tk` (Leap 16.1: `sudo zypper install python3-tk`)
   - macOS (Homebrew): `brew install python-tk`
   - Windows: re-run the python.org installer and enable "tcl/tk and IDLE"
-- Or use the browser dashboard, which only needs Node: `npm run dashboard:web`, then open the printed localhost URL.
+- Or use the browser dashboard, which only needs Node: `npm run dashboard:web`, then open the printed localhost URL. Add `/live` to that URL to watch the Claude Code subagents running on the same computer.
 - Both commands must be run from a full clone of the ECC repo (`git clone https://github.com/affaan-m/ECC`), not from inside the Claude Code plugin directory — plugin installs do not ship `package.json` scripts.
 
 ## Anthropic Cyber Safeguards Block Security Audits Of Your Own Code
